@@ -1,7 +1,10 @@
 {
   "name": "dsh-gpt-kit",
-  "version": "0.1.0-dev.10",
-  "private": true,
+  "version": "0.1.0",
+  "private": false,
+  "publishConfig": {
+    "access": "public"
+  },
   "repository": {
     "type": "git",
     "url": "git+https://github.com/MaRi23333/dsh-gpt-kit.git"
