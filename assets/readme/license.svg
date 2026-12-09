@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="22" role="img" aria-label="License: Apache-2.0" viewBox="0 0 128 22">
+  <title>License: Apache-2.0</title>
+  <rect width="128" height="22" rx="4" fill="#3a3734"/>
+  <path fill="#57534e" d="M52 0h72a4 4 0 0 1 4 4v14a4 4 0 0 1-4 4H52z"/>
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="11" text-anchor="middle">
+    <text x="26" y="15" fill="#d6d3d1" font-weight="500">License</text>
+    <text x="90" y="15" fill="#faf9f5" font-weight="600">Apache-2.0</text>
+  </g>
+</svg>

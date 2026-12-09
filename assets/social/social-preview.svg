@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640" role="img" aria-labelledby="title desc">
+  <title id="title">dsh-gpt-kit · ChatGPT Subscription for DeepSeek Harness</title>
+  <desc id="desc">Use your ChatGPT subscription in DeepSeek Harness on Windows.</desc>
+
+  <rect width="1280" height="640" fill="#faf9f5"/>
+  <line x1="0" y1="112" x2="1280" y2="112" stroke="#e5e3dc" stroke-width="2"/>
+  <line x1="0" y1="528" x2="1280" y2="528" stroke="#e5e3dc" stroke-width="2"/>
+
+  <g font-family="ui-monospace, 'Cascadia Code', Consolas, monospace" font-size="21" fill="#78716c" letter-spacing="1.8">
+    <text x="88" y="68">DEEPSEEK HARNESS PLUGIN · WINDOWS</text>
+    <text x="1192" y="68" text-anchor="end">APACHE-2.0</text>
+  </g>
+
+  <circle cx="128" cy="256" r="36" fill="#111111"/>
+  <circle cx="128" cy="256" r="19" fill="none" stroke="#faf9f5" stroke-width="2.9" stroke-dasharray="36 13" stroke-linecap="round"/>
+  <circle cx="128" cy="256" r="8.2" fill="none" stroke="#faf9f5" stroke-width="2.9"/>
+  <circle cx="128" cy="237" r="3.4" fill="#faf9f5"/>
+
+  <g font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Microsoft YaHei', 'Noto Sans CJK SC', sans-serif">
+    <text x="196" y="286" fill="#111111" font-size="94" font-weight="700" letter-spacing="-2.4">dsh-gpt-kit</text>
+    <text x="88" y="382" fill="#292524" font-size="38" font-weight="500">在 DeepSeek Harness 中直连自己的 ChatGPT 订阅</text>
+    <text x="88" y="444" fill="#78716c" font-size="24" font-weight="400">Use your ChatGPT subscription in DeepSeek Harness on Windows.</text>
+  </g>
+
+  <text x="88" y="592" fill="#57534e" font-family="ui-monospace, 'Cascadia Code', Consolas, monospace" font-size="21" letter-spacing="0.6">SIWC OAUTH  ·  WIN DPAPI  ·  <tspan fill="#111111" font-weight="700">94.7% CACHE HIT RATE (7-DAY SAMPLE)</tspan>  ·  RESPONSES API</text>
+</svg>
