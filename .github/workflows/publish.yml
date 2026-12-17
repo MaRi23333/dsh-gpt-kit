@@ -1,0 +1,106 @@
+name: publish-npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.repository == 'MaRi23333/dsh-gpt-kit' && github.event.repository.private == false && github.event.release.prerelease == false
+    runs-on: windows-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: refs/tags/${{ github.event.release.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup Node
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+
+      - name: Setup npm for trusted publishing
+        run: npm install --global npm@11.19.0
+
+      - name: Verify repository, package and annotated tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          assert.equal(p.name, 'dsh-gpt-kit');
+          assert.notEqual(p.private, true);
+          assert.equal(p.repository.url, 'git+https://github.com/MaRi23333/dsh-gpt-kit.git');
+          assert.match(p.version, /^\d+\.\d+\.\d+$/);
+          assert.equal(process.env.RELEASE_TAG, 'v' + p.version);
+          NODE
+          test "$(git cat-file -t "refs/tags/$RELEASE_TAG")" = tag
+          test "$(git rev-parse "refs/tags/$RELEASE_TAG^{}")" = "$(git rev-parse HEAD)"
+
+      - name: Reject an existing version or unavailable registry
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          const p = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const url = 'https://registry.npmjs.org/' + encodeURIComponent(p.name) + '/' + encodeURIComponent(p.version);
+          const response = await fetch(url, { signal: AbortSignal.timeout(30000) });
+          assert.equal(response.status, 404, 'The version must be absent from npm before publishing');
+          NODE
+
+      - name: Install locked dependencies
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Package and verify the tracked runtime files
+        run: |
+          set -euo pipefail
+          npm pack --ignore-scripts --json --pack-destination .git > .git/npm-pack.json
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import { execFileSync } from 'node:child_process';
+          const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+          const [pack] = JSON.parse(fs.readFileSync('.git/npm-pack.json', 'utf8'));
+          const rootFiles = new Set(['package.json', 'README.md', 'README.en.md', 'LICENSE', 'cordis.patch.yml']);
+          const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
+          const expected = tracked.filter(path => rootFiles.has(path) || path.startsWith('src/')).sort();
+          for (const path of [...rootFiles, 'src/index.js', 'src/client.js']) {
+            assert.ok(expected.includes(path), `Required package file missing: ${path}`);
+          }
+          assert.equal(pack.name, manifest.name);
+          assert.equal(pack.version, manifest.version);
+          assert.equal(pack.filename, `${manifest.name}-${manifest.version}.tgz`);
+          assert.deepEqual(pack.files.map(file => file.path).sort(), expected);
+          NODE
+
+      - name: Verify tracked files remain unchanged
+        run: git diff --exit-code HEAD
+
+      - name: Publish the verified archive to npm with OIDC provenance
+        run: |
+          set -euo pipefail
+          archive=$(node -p "require('./.git/npm-pack.json')[0].filename")
+          npm publish ".git/$archive" --ignore-scripts --access public --provenance --registry=https://registry.npmjs.org/
