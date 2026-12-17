@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/MaRi23333/dsh-gpt-kit/actions/workflows/ci.yml"><img src="assets/readme/ci.svg" alt="CI: Windows" /></a>
-  <img src="assets/readme/host.svg" alt="DSH: 0.2.2-rc.5" />
+  <img src="assets/readme/host.svg" alt="DSH: 0.2.2-rc.5 / 0.3.0-rc.2" />
   <a href="LICENSE"><img src="assets/readme/license.svg" alt="License: Apache-2.0" /></a>
 </p>
 
@@ -49,7 +49,7 @@ The plugin pauses requests for an account when OpenAI explicitly reports that it
 
 ## Install and connect
 
-The plugin supports DSH `0.2.2-rc.5` on Windows. Subscription inference requires an eligible ChatGPT Plus or Pro account. Install from GitHub using the `dsh` command included with DSH Desktop. [OpenAI plan eligibility](https://developers.openai.com/siwc/quickstart)
+GPT Kit `0.1.1` supports DSH `0.2.2-rc.5` and `0.3.0-rc.2` on Windows. Subscription inference requires an eligible ChatGPT Plus or Pro account. Install from GitHub using the `dsh` command included with DSH Desktop. [OpenAI plan eligibility](https://developers.openai.com/siwc/quickstart)
 
 ```powershell
 dsh plugin --profile desktop add github:MaRi23333/dsh-gpt-kit

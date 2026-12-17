@@ -4,12 +4,18 @@ import { AgentLoop } from '@deepseek-ai/dsh-agent-loop'
 import { apply as nativeCompact } from '@deepseek-ai/dsh-command-compact'
 import { BasicCompactionEngine } from '@deepseek-ai/dsh-compaction-basic'
 import { isAgentLoopRequest } from '@deepseek-ai/dsh-llm'
-import { appendPluginRecord } from '@deepseek-ai/dsh-session'
+import * as sessionApi from '@deepseek-ai/dsh-session'
 import { apply as allPromptsTitle } from '@deepseek-ai/dsh-session-title-all-prompts-llm'
 import { apply as firstPromptTitle } from '@deepseek-ai/dsh-session-title-first-prompt-llm'
 import { SiwcError } from './http.js'
 import { createOriginLedger, isExternalInput, isInteractiveInput, isOwnerSubagentNotice } from './origin-ledger.js'
 import { providerId } from './request.js'
+
+// DSH 0.3 moved the writer to the store. Use the host's own implementation
+// so receipts are committed by the same session runtime that owns the log.
+const { appendPluginRecord } = typeof sessionApi.appendPluginRecord === 'function'
+  ? sessionApi : await import('@deepseek-ai/dsh-session-store')
+if (typeof appendPluginRecord !== 'function') throw new Error('GPT Kit requires DSH session plugin records')
 
 const promptPath = '/api/session/prompt'
 const commandPath = '/api/commands/execute'
@@ -73,18 +79,31 @@ export function registerRequestOrigin(ctx, rejected) {
     agent.inbox.splice('next-step', 0, 0, preceding)
   }
 
-  ctx.on('connection/request', async (request, _response, next) => {
-    const path = request.url?.split('?')[0]
-    if (request.method !== 'POST' || !ownerPaths.has(path) || !isLoopbackHost(request.headers.host) ||
-      !isLoopback(request.socket.localAddress) || !isLoopback(request.socket.remoteAddress) ||
-      ctx.connection.admit(request).peer?.principal?.kind !== 'owner') return next()
-    const admission = { path, open: true }
-    try {
-      return await ingress.run(admission, next)
-    } finally {
-      admission.open = false
-    }
-  }, prepend)
+  // Cordis 4.2 checks the authentication service accessed by admit() at
+  // the caller. Older Connection implementations own authentication directly.
+  function listenForOwner(scope) {
+    scope.on('connection/request', async (request, _response, next) => {
+      const path = request.url?.split('?')[0]
+      if (request.method !== 'POST' || !ownerPaths.has(path) || !isLoopbackHost(request.headers.host) ||
+        !isLoopback(request.socket.localAddress) || !isLoopback(request.socket.remoteAddress)) return next()
+      let peer
+      try {
+        peer = scope.connection.admit(request)?.peer
+      } catch {
+        // A connection may be present before its authentication service.
+        return next()
+      }
+      if (peer?.principal?.kind !== 'owner') return next()
+      const admission = { path, open: true }
+      try {
+        return await ingress.run(admission, next)
+      } finally {
+        admission.open = false
+      }
+    }, prepend)
+  }
+  if (ctx.get('connection.authentication')) ctx.inject(['connection.authentication'], listenForOwner)
+  else listenForOwner(ctx)
 
   ctx.on('agent/inbox/inserted', ({ agent, message }) => {
     const admission = ingress.getStore()

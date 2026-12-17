@@ -10,7 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/MaRi23333/dsh-gpt-kit/actions/workflows/ci.yml"><img src="assets/readme/ci.svg" alt="CI: Windows" /></a>
-  <img src="assets/readme/host.svg" alt="DSH: 0.2.2-rc.5" />
+  <img src="assets/readme/host.svg" alt="DSH: 0.2.2-rc.5 / 0.3.0-rc.2" />
   <a href="LICENSE"><img src="assets/readme/license.svg" alt="License: Apache-2.0" /></a>
 </p>
 
@@ -49,7 +49,7 @@ OpenAI 明确返回订阅额度耗尽时，本插件会暂停该账号的请求�
 
 ## 安装与首次连接
 
-支持 Windows 版 DSH `0.2.2-rc.5`。连接订阅推理需要符合条件的 ChatGPT Plus 或 Pro 账号。使用桌面端配套的 `dsh` 命令从 GitHub 安装。 [OpenAI 订阅资格说明](https://developers.openai.com/siwc/quickstart)
+GPT Kit `0.1.1` 支持 Windows 版 DSH `0.2.2-rc.5` 和 `0.3.0-rc.2`。连接订阅推理需要符合条件的 ChatGPT Plus 或 Pro 账号。使用桌面端配套的 `dsh` 命令从 GitHub 安装。 [OpenAI 订阅资格说明](https://developers.openai.com/siwc/quickstart)
 
 ```powershell
 dsh plugin --profile desktop add github:MaRi23333/dsh-gpt-kit
