@@ -1,8 +1,9 @@
 import { credentialKey } from '@deepseek-ai/dsh-credentials'
 import { attributionHeaders, isContextWindowExceededError, LlmAdapter, LlmError } from '@deepseek-ai/dsh-llm'
 import z from '@deepseek-ai/schemastery'
-import { Accounts } from './accounts.js'
-import { isExpiredAccess, issuer, jsonRequest, SiwcError } from './http.js'
+import { Accounts, tokenNeedsRefresh } from './accounts.js'
+import { CatalogStore } from './catalog-store.js'
+import { isCatalogUnauthorized, issuer, jsonRequest, SiwcError } from './http.js'
 import { LocalSettings } from './local-settings.js'
 import { ModelCatalog, unresolvedModel } from './models.js'
 import { registerRequestOrigin, unauthorizedSource } from './origin.js'
@@ -33,8 +34,8 @@ function deferredCatalogRefresh() {
   return new SiwcError('CATALOG_REFRESH_DEFERRED', 'ChatGPT authorization could not be refreshed in the background.')
 }
 
-class ChatGptPlanAdapter extends LlmAdapter {
-  constructor({ accounts, local, fetcher, attachments, sessionFor, assertSource, canPrepare, announceModels, reportDiagnostic }) {
+export class ChatGptPlanAdapter extends LlmAdapter {
+  constructor({ accounts, local, fetcher, attachments, sessionFor, assertSource, canPrepare, announceModels, reportDiagnostic, catalogStore }) {
     super()
     this.accounts = accounts
     this.local = local
@@ -46,7 +47,7 @@ class ChatGptPlanAdapter extends LlmAdapter {
     this.reportDiagnostic = reportDiagnostic
     this.lastRequest = new WeakMap()
     this.retryCalls = new WeakMap()
-    this.catalog = new ModelCatalog(fetcher, () => typeof this.attachments()?.readImageRequest === 'function')
+    this.catalog = new ModelCatalog(fetcher, () => typeof this.attachments()?.readImageRequest === 'function', catalogStore)
     this.announceModels = announceModels
   }
 
@@ -60,7 +61,7 @@ class ChatGptPlanAdapter extends LlmAdapter {
     try {
       return await this.catalog.read(account, combined, refresh)
     } catch (error) {
-      if (!isExpiredAccess(error)) throw error
+      if (!isCatalogUnauthorized(error)) throw error
       return this.catalog.read(await this.accounts.access(account, combined, account.tokens.access), combined, true)
     }
   }
@@ -74,37 +75,47 @@ class ChatGptPlanAdapter extends LlmAdapter {
   }
 
   async discoverCatalog(target, signal) {
-    const account = await this.catalogAccount(target)
-    try {
-      // Directory discovery uses the current token without taking the credential lock.
-      await this.catalog.read(account, signal)
-    } catch (error) {
-      if (!isExpiredAccess(error)) throw error
-      await checkIdentity(this.fetcher, signal)
-      let refreshed
+    let account = await this.catalogAccount(target)
+    const refreshAccount = async rejectedAccess => {
       try {
-        refreshed = await this.accounts.access(account, signal, account.tokens.access)
+        return await this.accounts.access(account, signal, rejectedAccess)
       } catch (error) {
         if (['ACCOUNT_CHANGED', 'SIGN_IN_REQUIRED', 'REAUTH_REQUIRED'].includes(error?.code)) throw error
         // Explicit throttling and unavailability can be retried. A transport or
         // storage failure can leave the rotation outcome unknown.
-        if (error instanceof SiwcError && [429, 503].includes(error.status)) throw error
+        if (error instanceof SiwcError && [429, 500, 502, 503, 504].includes(error.status)) throw error
         throw deferredCatalogRefresh()
       }
+    }
+    if (tokenNeedsRefresh(account)) account = await refreshAccount(undefined)
+    try {
+      await this.catalog.read(account, signal, true)
+    } catch (error) {
+      if (!isCatalogUnauthorized(error)) throw error
+      const refreshed = await refreshAccount(account.tokens.access)
       try {
         await this.catalog.read(refreshed, signal, true)
-      } catch (error) {
-        if (isExpiredAccess(error)) throw deferredCatalogRefresh()
-        throw error
+      } catch (retryError) {
+        if (isCatalogUnauthorized(retryError)) throw deferredCatalogRefresh()
+        throw retryError
       }
     }
     await this.catalogAccount(target)
     this.accounts.ensureRevision(account.revision)
   }
 
+  async hydrateCatalog(account) {
+    if (!account) return false
+    return await this.catalog.hydrate(account)
+  }
+
   async listModels() {
     try {
       const account = await this.accounts.catalogAccount()
+      if (account) {
+        await this.hydrateCatalog(account)
+        this.accounts.ensureRevision(account.revision)
+      }
       const models = this.discover(account)
       if (!models) return []
       const settings = await this.local.read()
@@ -145,7 +156,24 @@ class ChatGptPlanAdapter extends LlmAdapter {
 
   async cachedModel(id) {
     const account = await this.accounts.catalogAccount()
+    if (account && !this.catalog.cached(account.connectionId)) await this.hydrateCatalog(account)
     return account && this.catalog.cached(account.connectionId)?.models.get(id)
+  }
+
+  async warmup() {
+    try {
+      if (this.catalog.closed) return
+      const account = await this.accounts.catalogAccount()
+      if (!account || this.catalog.closed) return
+      const hydrated = await this.hydrateCatalog(account)
+      const current = await this.accounts.catalogAccount()
+      if (this.catalog.closed || !current || current.registrationId !== account.registrationId ||
+          current.connectionId !== account.connectionId || current.revision !== account.revision) return
+      if (hydrated) this.announceModels()
+      if (!this.catalog.closed) this.discover(current)
+    } catch {
+      // Best-effort startup warmup must not affect plugin activation.
+    }
   }
 
   async resolveModel(provider, id, signal) {
@@ -255,11 +283,18 @@ export function apply(ctx, config = {}) {
     return
   }
   const key = credentialKey(name, providerId)
+  const catalogStore = new CatalogStore(ctx.credentials, credentialKey(name, 'catalog'),
+    (registrationId, connectionId) => accounts.isCurrentActiveConnection(registrationId, connectionId))
   const local = new LocalSettings(ctx.credentials, credentialKey(name, 'settings'))
   const transport = createTransport(local, attributionHeaders)
   const announce = () => ctx.emit('llm/adapters-updated')
   const { assertSource, canPrepare } = registerRequestOrigin(ctx, signal => terminalError(unauthorizedSource(), signal))
+  const clearCatalog = async id => {
+    adapter.catalog.clearRegistration(id)
+    await catalogStore.remove(id).catch(() => undefined)
+  }
   const accounts = new Accounts({ credentials: ctx.credentials, key, installationKey: credentialKey(name, 'installation'), fetcher: transport.request,
+    onDisconnect: clearCatalog,
     announce() {
       void reconcileDiscovery()
       announce()
@@ -268,12 +303,14 @@ export function apply(ctx, config = {}) {
   const adapter = new ChatGptPlanAdapter({ accounts, local, fetcher: transport.request,
     attachments: () => ctx.get('attachments'), sessionFor: id => ctx.sessions.get(id), assertSource, canPrepare,
     announceModels: () => ctx.emit('llm/models-updated', providerId),
-    reportDiagnostic: value => ctx.logger.warn('ChatGPT Responses: %s', value) })
+    reportDiagnostic: value => ctx.logger.warn('ChatGPT Responses: %s', value), catalogStore })
   const reconcileDiscovery = () => adapter.catalog.reconcileDiscovery(() => accounts.catalogAccount()).catch(() => undefined)
   ctx.effect(() => ctx.llm.registerAdapter([providerId], adapter))
+  void adapter.warmup()
   ctx.inject(['connection'], host => registerSettingsApi(host, {
     accounts, local,
     readCatalog: (account, signal, refresh) => adapter.readCatalog(account, signal, refresh),
+    clearRegistration: clearCatalog,
     announceModelsChanged: announce,
     checkNetwork: signal => checkIdentity(transport.request, signal),
   }))

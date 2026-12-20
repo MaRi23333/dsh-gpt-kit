@@ -74,6 +74,10 @@ export function isExpiredAccess(error) {
   return error?.status === 401 && ['invalid_token', 'token_expired', 'access_token_expired'].includes(error.code)
 }
 
+export function isCatalogUnauthorized(error) {
+  return isExpiredAccess(error) || (error?.status === 401 && ['HTTP_401', 'unauthorized'].includes(error.code))
+}
+
 export async function responseError(response, classifyContext) {
   const body = await response.json().catch(() => undefined)
   return providerFailure(body, response.headers.get('x-request-id'), response.status, classifyContext)

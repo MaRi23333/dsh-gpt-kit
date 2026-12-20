@@ -34,7 +34,7 @@ export function registerUnavailableSettings(ctx, error) {
   })
 }
 
-export function registerSettingsApi(ctx, { accounts, local, readCatalog, announceModelsChanged, checkNetwork }) {
+export function registerSettingsApi(ctx, { accounts, local, readCatalog, announceModelsChanged, checkNetwork, clearRegistration }) {
   let pending
   let outcome
 
@@ -140,7 +140,10 @@ export function registerSettingsApi(ctx, { accounts, local, readCatalog, announc
       outcome = undefined
       let result
       try {
-        const revoked = await accounts.remove(id, connectionId, target => local.removeRegistration(target), abort.signal)
+        const revoked = await accounts.remove(id, connectionId, async target => {
+          await local.removeRegistration(target)
+          await clearRegistration?.(target)
+        }, abort.signal)
         result = revoked ? 'REMOVED' : 'REMOVAL_REVOCATION_UNCONFIRMED'
         outcome = result
       } catch (error) {

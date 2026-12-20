@@ -84,7 +84,7 @@ jobs:
           import { execFileSync } from 'node:child_process';
           const manifest = JSON.parse(fs.readFileSync('package.json', 'utf8'));
           const [pack] = JSON.parse(fs.readFileSync('.git/npm-pack.json', 'utf8'));
-          const rootFiles = new Set(['package.json', 'README.md', 'README.en.md', 'LICENSE', 'cordis.patch.yml']);
+          const rootFiles = new Set(['package.json', 'README.md', 'README.en.md', 'LICENSE', 'cordis.patch.yml', 'CHANGELOG.md']);
           const tracked = execFileSync('git', ['ls-files', '-z'], { encoding: 'utf8' }).split('\0').filter(Boolean);
           const expected = tracked.filter(path => rootFiles.has(path) || path.startsWith('src/')).sort();
           for (const path of [...rootFiles, 'src/index.js', 'src/client.js']) {

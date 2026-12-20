@@ -9,6 +9,10 @@ const minimumLifetimeMs = 60_000
 const revocationTimeoutMs = 65_000
 const revocationLeaseMs = 75_000
 
+export function tokenNeedsRefresh(account, now = Date.now()) {
+  return Number.isFinite(account?.tokens?.expiresAt) && account.tokens.expiresAt <= now + minimumLifetimeMs
+}
+
 function accountChanged() {
   return new SiwcError('ACCOUNT_CHANGED', 'The ChatGPT connection changed. Select the intended account and try again.')
 }
@@ -40,7 +44,7 @@ function sameConnection(left, right) {
 }
 
 export class Accounts {
-  constructor({ credentials, key, installationKey, protection = windowsProtection, fetcher = fetch, login = authorizeInBrowser, announce = () => {} }) {
+  constructor({ credentials, key, installationKey, protection = windowsProtection, fetcher = fetch, login = authorizeInBrowser, announce = () => {}, onDisconnect }) {
     this.credentials = credentials
     this.key = key
     this.installationKey = installationKey
@@ -48,6 +52,7 @@ export class Accounts {
     this.fetcher = fetcher
     this.login = login
     this.announce = announce
+    this.onDisconnect = onDisconnect
     this.decoded = new Map()
     this.revision = 0
     this.recordVersion = 0
@@ -229,6 +234,18 @@ export class Accounts {
     return this.removing !== id && !account.removing && !account.revocation && account.connectionId === connectionId
   }
 
+  async isCurrentActiveConnection(registrationId, connectionId) {
+    if (typeof registrationId !== 'string' || !registrationId || typeof connectionId !== 'string' || !connectionId) return false
+    if (this.removing === registrationId) return false
+    // Called inside CatalogStore's reconciled credential transaction via a
+    // non-nested readRecord, and also safe as a standalone read check.
+    const vault = await this.vault(await this.credentials.readRecord(this.key))
+    if (vault.active !== registrationId) return false
+    const account = await this.activeAccount(vault)
+    return this.removing !== registrationId && Boolean(account) && !account.removing && !account.revocation &&
+      Boolean(account.tokens) && !account.expired && account.connectionId === connectionId
+  }
+
   async select(id) {
     if (this.removing) throw accountChanged()
     await this.changeSelection(() => this.update(async vault => {
@@ -330,6 +347,7 @@ export class Accounts {
         this.decoded = new Map(this.decoded)
         this.decoded.delete(id)
         this.invalidateConnection()
+        try { await this.onDisconnect?.(id) } catch { /* Catalog cleanup must not fail sign-out. */ }
       }
     })
     session.notify({ code: 'DISCONNECTING' })

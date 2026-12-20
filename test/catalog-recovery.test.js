@@ -32,7 +32,56 @@ test('catalog discovery retries a temporary failure once and publishes recovered
   assert.equal(announcements, 1)
 })
 
-test('reopening the picker leaves an uncertain refresh parked until a successful explicit read', async t => {
+test('deferred discovery retains the snapshot, backs off, and recovers automatically', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  const catalog = new ModelCatalog(modelResponse)
+  t.after(() => catalog.close())
+  await catalog.read(connection)
+  catalog.cached(connection.connectionId).expiresAt = 0
+  let attempts = 0
+  let fail = true
+  const load = async (target, signal) => {
+    attempts++
+    if (fail) throw new SiwcError('CATALOG_REFRESH_DEFERRED', 'Synthetic uncertain rotation')
+    await catalog.read(target, signal, true)
+  }
+  let announcements = 0
+  const announce = () => announcements++
+
+  assert.deepEqual([...catalog.discover(connection, load, announce).keys()], ['synthetic-model'])
+  await flush()
+  assert.equal(attempts, 1)
+  assert.deepEqual([...catalog.discover(connection, load, announce).keys()], ['synthetic-model'])
+  t.mock.timers.tick(59_999)
+  await flush()
+  assert.equal(attempts, 1)
+  assert.deepEqual([...catalog.discover(connection, load, announce).keys()], ['synthetic-model'])
+  t.mock.timers.tick(1)
+  await flush()
+  assert.equal(attempts, 2)
+  assert.equal(announcements, 0)
+  assert.deepEqual([...catalog.cached(connection.connectionId).models.keys()], ['synthetic-model'])
+
+  t.mock.timers.tick(119_999)
+  await flush()
+  assert.equal(attempts, 2)
+  t.mock.timers.tick(1)
+  await flush()
+  assert.equal(attempts, 3)
+  assert.equal(announcements, 0)
+
+  fail = false
+  t.mock.timers.tick(239_999)
+  await flush()
+  assert.equal(attempts, 3)
+  t.mock.timers.tick(1)
+  await flush()
+  assert.equal(attempts, 4)
+  assert.equal(announcements, 1)
+  assert.deepEqual([...catalog.cached(connection.connectionId).models.keys()], ['synthetic-model'])
+})
+
+test('a successful explicit read cancels a pending deferred discovery timer', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] })
   const catalog = new ModelCatalog(modelResponse)
   t.after(() => catalog.close())
@@ -49,9 +98,13 @@ test('reopening the picker leaves an uncertain refresh parked until a successful
   assert.equal(attempts, 1)
 
   await catalog.read(connection, undefined, true)
+  t.mock.timers.tick(60_000)
+  await flush()
+  assert.equal(attempts, 1)
   assert.deepEqual([...catalog.discover(connection, load, announce).keys()], ['synthetic-model'])
   catalog.cached(connection.connectionId).expiresAt = 0
   catalog.discover(connection, load, announce)
+  await flush()
   assert.equal(attempts, 2)
 })
 
