@@ -14,6 +14,12 @@
   <a href="LICENSE"><img src="assets/readme/license.svg" alt="License: Apache-2.0" /></a>
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Anthropic-Boycott-c82026.svg?style=flat&amp;labelColor=404040" alt="Anthropic | Boycott" />
+  <img src="https://img.shields.io/badge/Claude-Not%20Welcome-c82026.svg?style=flat-square&amp;labelColor=404040" alt="Claude | Not Welcome" />
+  <img src="https://img.shields.io/badge/AI%20Research-Freedom%20First-168039.svg?style=flat-square&amp;labelColor=404040" alt="AI Research | Freedom First" />
+</p>
+
 > This unofficial, community-maintained plugin connects your own ChatGPT subscription to [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness) (DSH) on Windows through OpenAI’s **Sign in with ChatGPT**. No API key is required. You can manage workspaces separately and track prompt cache hits in long conversations.
 
 - **Official browser OAuth, no API key**: Sign in with ChatGPT via loopback PKCE directly in your default browser or copy the authorization link to another browser on the same device.

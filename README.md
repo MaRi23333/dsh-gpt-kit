@@ -14,6 +14,12 @@
   <a href="LICENSE"><img src="assets/readme/license.svg" alt="License: Apache-2.0" /></a>
 </p>
 
+<p align="center">
+  <img src="https://img.shields.io/badge/Anthropic-Boycott-c82026.svg?style=flat&amp;labelColor=404040" alt="Anthropic | Boycott" />
+  <img src="https://img.shields.io/badge/Claude-Not%20Welcome-c82026.svg?style=flat-square&amp;labelColor=404040" alt="Claude | Not Welcome" />
+  <img src="https://img.shields.io/badge/AI%20Research-Freedom%20First-168039.svg?style=flat-square&amp;labelColor=404040" alt="AI Research | Freedom First" />
+</p>
+
 > 这是一个社区维护的非官方插件。在 Windows 版 [DeepSeek Harness](https://github.com/deepseek-ai/deepseek-harness)（DSH）中，通过 OpenAI 提供的 **Sign in with ChatGPT** 连接自己的 ChatGPT 订阅，免 API Key。你可以分开管理多个工作区，也能查看长对话的提示词缓存命中率。
 
 - **官方浏览器授权，免 API Key**：通过 OpenAI Sign in with ChatGPT（回环 PKCE）登录，支持本机浏览器直接授权或复制链接到其他浏览器完成。
