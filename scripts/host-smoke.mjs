@@ -83,8 +83,15 @@ try {
   const { sessionId } = await rpc('session/create', { cwd: run })
   assert.ok(sessionId)
   let turns = 0
-  for (const [prompt, failure] of [['fixture-normal'], ['fixture-503', 'HTTP_503'], ['fixture-interrupted', 'STREAM_INTERRUPTED'], ['fixture-429', 'HTTP_429']]) {
-    const sent = await rpc('session/prompt', { sessionId, requestId: randomUUID(), mode: 'queue', content: [{ type: 'text', text: prompt }] })
+  const redPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4z8AAAAMBAQDJ/pLvAAAAAElFTkSuQmCC'
+  for (const [prompt, failure, content] of [
+    ['fixture-normal'],
+    ['fixture-503', 'HTTP_503'],
+    ['fixture-interrupted', 'STREAM_INTERRUPTED'],
+    ['fixture-429', 'HTTP_429'],
+    ['fixture-image', undefined, [{ type: 'text', text: 'fixture-image' }, { type: 'image', mediaType: 'image/png', data: redPng }]],
+  ]) {
+    const sent = await rpc('session/prompt', { sessionId, requestId: randomUUID(), mode: 'queue', content: content ?? [{ type: 'text', text: prompt }] })
     assert.equal(sent.accepted, true)
     turns++
     const events = await until(async () => {
@@ -105,6 +112,7 @@ try {
     const attempts = (await api('gpt-kit-fixture', {})).attempts.filter(row => row.prompt === prompt)
     assert.equal(attempts.length, retry ? 2 : 1)
     assert.ok(attempts.every(row => row.stream && row.model === 'gpt-6.2-sol' && row.sameInput && row.sameKey && row.sameTools && !row.capped))
+    assert.ok(attempts.every(row => row.hasImage === (prompt === 'fixture-image')))
     console.log(prompt, reason.kind, attempts.length)
   }
   const compact = await rpc('commands/execute', { agentId: sessionId, line: '/compact', submittedAttachments: [] })
@@ -117,7 +125,7 @@ try {
   assert.equal(direct.attempts.find(row => row.prompt === 'compact')?.key, key)
   const title = direct.attempts.find(row => row.prompt === 'title')
   assert.ok(title?.key && title.key !== key)
-  assert.equal(direct.attempts.length, 8)
+  assert.equal(direct.attempts.length, 9)
   console.log('Separate title key and manual compaction on the conversation key')
   console.log('All three direct calls rejected without dispatch')
 } catch (error) {

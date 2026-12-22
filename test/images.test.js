@@ -16,12 +16,20 @@ function expectedImage(encoded) {
   return { type: 'input_image', image_url: `data:image/png;base64,${encoded}`, detail: 'auto' }
 }
 
+const imageTarget = {
+  width: 2048,
+  height: 2048,
+  maxImageBytes: 2 * 1024 * 1024,
+  imageTargetBytes: 2 * 1024 * 1024,
+  maxBytes: 2 * 1024 * 1024,
+}
+
 function fixtureStore(reads) {
   return {
     async readImageRequest(ref, target) {
       const attachmentId = ref.attachmentId ?? ref.id
       reads.push(attachmentId)
-      assert.deepEqual(target, { width: 2048, height: 2048, maxBytes: 2 * 1024 * 1024 })
+      assert.deepEqual(target, imageTarget)
       return { mediaType: ref.mediaType, data: Buffer.from(blobs.get(attachmentId), 'base64') }
     },
   }
@@ -77,6 +85,72 @@ test('does not reuse a projection when an attachment has no canonical identity',
   }
   const request = await captureRequest([{ role: 'user', content: [noIdentity('red'), noIdentity('red'), noIdentity('blue')] }], fixtureStore(reads))
   assert.deepEqual(request.input[0].content, [expectedImage(red), expectedImage(red), expectedImage(blue)])
+  assert.deepEqual(reads, ['red-attachment', 'red-attachment', 'blue-attachment'])
+})
+
+test('satisfies the DSH 0.3 strict readImageRequest target contract while allowing legacy maxBytes', async () => {
+  const reads = []
+  const strictStore = {
+    async readImageRequest(ref, target) {
+      for (const field of ['width', 'height', 'maxImageBytes', 'imageTargetBytes']) {
+        if (!Number.isSafeInteger(target[field]) || target[field] <= 0) {
+          const error = new Error(`Image request ${field} must be a positive integer.`)
+          error.code = 'INVALID_ATTACHMENT_REF'
+          throw error
+        }
+      }
+      if (target.imageTargetBytes > target.maxImageBytes) {
+        const error = new Error('Image request imageTargetBytes must not exceed maxImageBytes.')
+        error.code = 'INVALID_ATTACHMENT_REF'
+        throw error
+      }
+      return fixtureStore(reads).readImageRequest(ref, target)
+    },
+  }
+  const request = await captureRequest([{ role: 'user', content: [image('red')] }], strictStore)
+  assert.deepEqual(request.input[0].content, [expectedImage(red)])
+  assert.deepEqual(reads, ['red-attachment'])
+  assert.equal(imageTarget.imageTargetBytes, imageTarget.maxImageBytes)
+})
+
+test('satisfies the DSH 0.2 legacy readImageRequest contract without reading 0.3 target fields', async () => {
+  const reads = []
+  const legacyStore = {
+    async readImageRequest(ref, target) {
+      const guarded = new Proxy(target, {
+        get(value, field) {
+          if (field === 'maxImageBytes' || field === 'imageTargetBytes') {
+            throw new Error(`Legacy host must not read ${String(field)}`)
+          }
+          return value[field]
+        },
+      })
+      for (const field of ['width', 'height', 'maxBytes']) {
+        if (!Number.isSafeInteger(guarded[field]) || guarded[field] <= 0) {
+          const error = new Error(`Image request ${field} must be a positive integer.`)
+          error.code = 'INVALID_ATTACHMENT_REF'
+          throw error
+        }
+      }
+      assert.equal(guarded.width, 2048)
+      assert.equal(guarded.height, 2048)
+      assert.equal(guarded.maxBytes, 2 * 1024 * 1024)
+      const attachmentId = ref.attachmentId ?? ref.id
+      reads.push(attachmentId)
+      return { mediaType: ref.mediaType, data: Buffer.from(blobs.get(attachmentId), 'base64') }
+    },
+  }
+  const earlier = { role: 'user', content: [image('red')] }
+  const first = await captureRequest([earlier], legacyStore)
+  const next = await captureRequest([
+    earlier,
+    { role: 'assistant', content: [{ type: 'text', text: 'Seen.' }] },
+    { role: 'user', content: [image('blue')] },
+  ], legacyStore)
+  assert.deepEqual(first.input[0].content, [expectedImage(red)])
+  assert.deepEqual(next.input.slice(0, first.input.length), first.input)
+  assert.deepEqual(next.input.at(-1).content, [expectedImage(blue)])
+  assert.equal(next.prompt_cache_key, first.prompt_cache_key)
   assert.deepEqual(reads, ['red-attachment', 'red-attachment', 'blue-attachment'])
 })
 

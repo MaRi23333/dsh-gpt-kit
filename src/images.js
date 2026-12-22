@@ -1,6 +1,13 @@
 import { SiwcError } from './http.js'
 
-const target = Object.freeze({ width: 2048, height: 2048, maxBytes: 2 * 1024 * 1024 })
+const imageLimitBytes = 2 * 1024 * 1024
+const target = Object.freeze({
+  width: 2048,
+  height: 2048,
+  maxImageBytes: imageLimitBytes,
+  imageTargetBytes: imageLimitBytes,
+  maxBytes: imageLimitBytes,
+})
 const allowedMedia = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif'])
 const budget = 32 * 1024 * 1024
 const maxImages = 24

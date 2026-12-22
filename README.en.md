@@ -55,7 +55,7 @@ The plugin pauses requests for an account when OpenAI explicitly reports that it
 
 ## Install and connect
 
-GPT Kit `0.1.2` supports DSH `0.2.2-rc.5` and `0.3.0-rc.2` on Windows and has passed host compatibility checks on `0.3.0-rc.4`. Subscription inference requires an eligible ChatGPT Plus or Pro account. Install from GitHub using the `dsh` command included with DSH Desktop. [OpenAI plan eligibility](https://developers.openai.com/siwc/quickstart)
+GPT Kit `0.1.3` supports DSH `0.2.2-rc.5` and `0.3.0-rc.2` on Windows and has passed host compatibility checks on `0.3.0-rc.4`. Subscription inference requires an eligible ChatGPT Plus or Pro account. Install from GitHub using the `dsh` command included with DSH Desktop. [OpenAI plan eligibility](https://developers.openai.com/siwc/quickstart)
 
 ```powershell
 dsh plugin --profile desktop add github:MaRi23333/dsh-gpt-kit

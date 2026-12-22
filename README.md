@@ -55,7 +55,7 @@ OpenAI 明确返回订阅额度耗尽时，本插件会暂停该账号的请求�
 
 ## 安装与首次连接
 
-GPT Kit `0.1.2` 支持 Windows 版 DSH `0.2.2-rc.5` 和 `0.3.0-rc.2`，并经 `0.3.0-rc.4` 宿主兼容性检查。连接订阅推理需要符合条件的 ChatGPT Plus 或 Pro 账号。使用桌面端配套的 `dsh` 命令从 GitHub 安装。 [OpenAI 订阅资格说明](https://developers.openai.com/siwc/quickstart)
+GPT Kit `0.1.3` 支持 Windows 版 DSH `0.2.2-rc.5` 和 `0.3.0-rc.2`，并经 `0.3.0-rc.4` 宿主兼容性检查。连接订阅推理需要符合条件的 ChatGPT Plus 或 Pro 账号。使用桌面端配套的 `dsh` 命令从 GitHub 安装。 [OpenAI 订阅资格说明](https://developers.openai.com/siwc/quickstart)
 
 ```powershell
 dsh plugin --profile desktop add github:MaRi23333/dsh-gpt-kit

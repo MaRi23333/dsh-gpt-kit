@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.1.3
+
+- 图片附件投影同时提供 DSH `0.3.0-rc.4` 所需的 `maxImageBytes` / `imageTargetBytes` 与 DSH `0.2.2-rc.5` 使用的 `maxBytes`，保持 2048x2048、2 MiB 目标字节上限和现有请求预算不变，修复新版宿主 `readImageRequest` 以 `INVALID_ATTACHMENT_REF` 拒绝图片请求的问题。
+- 新增 DSH 0.3 严格目标契约与 DSH 0.2 旧版目标契约的单元测试，并扩展 `scripts/host-smoke.mjs` 通过真实 `LocalAttachmentStore` 验证 PNG 图片附件准入与投影。
+
 ## 0.1.2
 
 - 将账号模型目录快照持久化到按 profile 隔离的凭据存储（`catalog`），仅保存模型能力白名单字段，不包含令牌、Cookie、邮箱或上游原始负载。损坏或版本不匹配的记录会被忽略并可安全覆盖，不影响设置、用量和昵称。

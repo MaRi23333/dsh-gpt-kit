@@ -13,7 +13,7 @@ export function apply(ctx) {
   const account = { connectionId: randomUUID(), registrationId: randomUUID(), tokens: { access: 'synthetic' } }
   async function mock(url, options) {
     if (url === 'https://api.openai.com/v1/models') {
-      return Response.json({ models: [{ slug: model, visibility: 'list', context_window: 102400 }] })
+      return Response.json({ models: [{ slug: model, visibility: 'list', context_window: 102400, input_modalities: ['text', 'image'] }] })
     }
     if (url !== 'https://api.openai.com/v1/responses') throw new Error('Unexpected endpoint')
     const body = JSON.parse(options.body)
@@ -22,7 +22,10 @@ export function apply(ctx) {
     const prior = first.has(prompt)
     if (!prior) first.set(prompt, body)
     const initial = first.get(prompt)
-    attempts.push({ prompt, key: body.prompt_cache_key, model: body.model, stream: body.stream,
+    const hasImage = body.input.some(item => item.role === 'user' && Array.isArray(item.content) &&
+      item.content.some(block => block.type === 'input_image' && typeof block.image_url === 'string' &&
+        block.image_url.startsWith('data:image/png;base64,')))
+    attempts.push({ prompt, key: body.prompt_cache_key, model: body.model, stream: body.stream, hasImage,
       sameInput: JSON.stringify(initial.input) === JSON.stringify(body.input),
       sameTools: JSON.stringify(initial.tools) === JSON.stringify(body.tools),
       sameKey: Boolean(body.prompt_cache_key && initial.prompt_cache_key === body.prompt_cache_key &&
