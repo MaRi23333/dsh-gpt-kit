@@ -128,6 +128,11 @@ try {
   assert.equal(direct.attempts.length, 9)
   console.log('Separate title key and manual compaction on the conversation key')
   console.log('All three direct calls rejected without dispatch')
+  const cold = await api('gpt-kit-fixture', { verifyColdHydration: true })
+  assert.equal(cold.coldHydrated, true, 'cold-start catalog hydration')
+  assert.equal(cold.catalogSanitized, true, 'persisted catalog contains no secrets')
+  assert.deepEqual(cold.viewerStatuses, [403, 403], 'share-viewer peers are denied settings routes')
+  console.log('Persisted catalog cold hydration, sanitized record and share-viewer 403 enforcement')
 } catch (error) {
   console.error(log.replace(/([?&]token=)[^\s&]+/g, '$1<redacted>').slice(-2400))
   throw error

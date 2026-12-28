@@ -11,7 +11,7 @@ GPT Kit 在 Windows DSH 中注册 `chatgpt-plan`，把已核验的本机用户�
 
 ## 宿主契约
 
-完整合成后端基线为 `0.2.2-rc.5` 和 `0.3.0-rc.2`；当前安装的 DSH Desktop `0.3.0-rc.4` 由 `scripts/host-smoke.mjs` 隔离合成回归验证。真实订阅与实装界面验收另行记录，不由此合成基线代替。下表省略 `@deepseek-ai/` 前缀。
+完整合成后端基线为 `0.2.2-rc.5`、`0.3.0-rc.2`、`0.3.0-rc.4`；当前安装的 DSH Desktop `0.4.0-rc.1` 由 `scripts/host-smoke.mjs` 隔离合成回归验证。真实订阅与实装界面验收另行记录，不由此合成基线代替。下表省略 `@deepseek-ai/` 前缀。
 
 | 宿主包 | 用途与兼容处理 |
 | --- | --- |
@@ -23,11 +23,11 @@ GPT Kit 在 Windows DSH 中注册 `chatgpt-plan`，把已核验的本机用户�
 | dsh-session、dsh-session-store | 优先使用旧版 session 的 `appendPluginRecord`。缺少该导出时从新版 store 加载，写入宿主自己的会话实例 |
 | dsh-session-title-first-prompt-llm | 用 `apply` 核对首条消息标题来源 |
 | dsh-session-title-all-prompts-llm | 用 `apply` 核对全会话标题来源 |
-| cordis、schemastery | Cordis 4.1 / 4.2 的 `symbols` 和服务注入，Schemastery 3.19 / 3.20 的配置 schema |
+| cordis、schemastery | Cordis 4.1–4.3 (^4.1.0) 的 `symbols` 和服务注入，Schemastery 3.19–3.21 (^3.19.0) 的配置 schema |
 
 DSH 的 app-boot 会检查 DSH peer，包括 npm 标为可选的项。DSH peer 使用 `*`，宿主版本号本身不会阻止 profile 加载。宿主负责解析这些包，以保持类、函数和会话实例的身份一致。插件按实际 API 选择兼容路径，上述 Windows 版本是验证基线。
 
-新版 `connection.admit()` 访问独立的 `connection.authentication` 服务。检测到服务时，在注入它的作用域注册入站监听。旧版连接服务自行认证。两个分支均要求 owner 并验证本机地址。认证服务不可用且入站校验失败时，继续交给 DSH 处理请求，本次请求不会获得订阅调用权限。
+新版 `connection.admit()` 访问独立认证服务：DSH 0.4 使用规范的 `connection:authentication` 键，DSH 0.3 使用 `connection.authentication`。检测到任一服务时优先注入 `connection:authentication`（0.4+），否则回退 `connection.authentication`（0.3），并在注入它的作用域注册入站监听；DSH 0.2 旧版连接服务自行认证。两个分支均要求 owner 并验证本机地址。认证服务不可用且入站校验失败时，继续交给 DSH 处理请求，本次请求不会获得订阅调用权限。`connection.fetch` 精确路由由宿主只允许 owner Peer 调用；插件在设置 API（含不可用状态路由）处理函数中额外执行纵深 `owner` Peer 校验，`share-viewer` 等非 owner 主体返回 HTTP 403，同时兼容宿主仅传入 `request` 时 `peer === undefined` 的情况。
 
 ## 请求与状态契约
 
@@ -65,9 +65,9 @@ npm test
 npm pack --dry-run --ignore-scripts
 ```
 
-`test/host-compatibility.test.js` 模拟两代模块和服务，检查来源记录只允许本机 owner 创建。缺少认证服务的用例覆盖本机连接校验失败、无 owner 记录及订阅流拒绝。`test/catalog-persistence.test.js` 与 `test/catalog-refresh.test.js` 覆盖目录白名单持久化、损坏降级、原型污染键拒绝、写入守卫与迟到读取、双宿主排队锁和事务内 TOCTOU 消除、非嵌套 `modifyRecord` 断言、有效空目录清除旧快照与畸形/失败/旧连接保留、冷启动恢复与 warmup、恢复/实时读取及账号切换竞态、令牌主动与被动刷新、退避恢复、能力重新投影、断开/移除清理、插件 `apply()` 事件发布及 22 文件发布白名单；配合 `test/catalog-recovery.test.js` 检查后台发现状态机。完整测试还覆盖缓存、附件、流式响应、重试和账号隔离。
+`test/host-compatibility.test.js` 模拟 DSH 0.2/0.3/0.4 的模块和服务，检查来源记录只允许本机 owner 创建，覆盖 `connection:authentication`（0.4）、`connection.authentication`（0.3）、旧版统一连接和缺少认证服务四种模式，以及 `share-viewer` 主体无 owner 记录并在派发前被拒绝。`test/settings-release.test.js` 覆盖不可用设置路由的 `requestBody: 'buffered'`、`peer === undefined` / owner 与 `share-viewer` 403 语义，以及全部设置路由对非 owner Peer 的拒绝。`test/catalog-persistence.test.js` 与 `test/catalog-refresh.test.js` 覆盖目录白名单持久化、损坏降级、原型污染键拒绝、写入守卫与迟到读取、双宿主排队锁和事务内 TOCTOU 消除、非嵌套 `modifyRecord` 断言、有效空目录清除旧快照与畸形/失败/旧连接保留、冷启动恢复与 warmup、恢复/实时读取及账号切换竞态、令牌主动与被动刷新、退避恢复、能力重新投影、断开/移除清理、插件 `apply()` 事件发布及 22 文件发布白名单；配合 `test/catalog-recovery.test.js` 检查后台发现状态机。完整测试还覆盖缓存、附件、流式响应、重试和账号隔离。
 
-Windows 下可额外用已安装的 DSH 0.3 Desktop 后端测试。将安装目录换成本机包含 `DeepSeek Harness.exe` 和 `resources/app.asar` 的目录。
+Windows 下可额外用已安装的 DSH 0.4 Desktop 后端测试。将安装目录换成本机包含 `DeepSeek Harness.exe` 和 `resources/app.asar` 的目录。
 
 ```powershell
 $install = 'C:\Apps\DSH'
@@ -77,6 +77,6 @@ node scripts/host-smoke.mjs $install --link
 
 两种模式都在 `node_modules/.gpt-smoke-*` 创建独立目录、profile、凭据文件和会话。默认复制运行文件，`--link` 使用指向临时源码副本的目录联接。脚本以 Node 模式启动安装包内置 CLI，只监听回环随机端口，结束时关闭测试进程并解除测试联接。诊断资料留在临时目录，重装依赖前按需保留。
 
-测试使用真实模块图、设置空状态、模型目录、会话 RPC、来源记录和重试。仅在临时 profile 加载 `scripts/host-fixture.mjs`，用合成账号和模拟目录、Responses 传输，不需要授权或 API 密钥。检查普通流、503 和断流各重试一次、429 不重试、重试输入与工具顺序及缓存键、首条消息标题独立缓存键、手动压缩复用会话键，以及三种直接调用均被拒绝。`scripts/host-smoke.mjs` 还验证真实 `LocalAttachmentStore` 的图片附件准入与投影：发送 PNG 图片回合，核对上游收到 `data:image/png;base64,` 形式的 `input_image`。此脚本使用 0.3 的 `models/catalog` 和客户端模块图接口，不能用来证明旧版后端或实际界面已验收。
+测试使用真实模块图、设置空状态、模型目录、会话 RPC、来源记录和重试。仅在临时 profile 加载 `scripts/host-fixture.mjs`，用合成账号和模拟目录、Responses 传输，不需要授权或 API 密钥。检查普通流、503 和断流各重试一次、429 不重试、重试输入与工具顺序及缓存键、首条消息标题独立缓存键、手动压缩复用会话键，以及三种直接调用均被拒绝。脚本还验证真实 `LocalAttachmentStore` 的图片附件准入与投影：发送 PNG 图片回合，核对上游收到 `data:image/png;base64,` 形式的 `input_image`；在 DSH `0.4.0-rc.1` 上另验证持久化磁盘目录快照冷启动时在无网络保护下恢复模型且记录不含令牌、邮箱等密钥，并通过 `connection.createPeer` / `createSharedFetchHandler` 验证 `share-viewer` 对状态与动作路由均收到 403。此脚本使用 0.3/0.4 的 `models/catalog` 和客户端模块图接口，不能用来证明旧版后端或实际界面已验收。
 
 涉及宿主升级或来源、缓存的改动还应按影响面验证自动压缩、全会话标题、持久队列顺序、分叉/重启、作业及子代理回报、多图、账号切换、双宿主撤销与额度恢复。实际 DSH 安装与真实订阅使用属于独立验证，记录对应版本、测试数据、实际覆盖范围和剩余问题。

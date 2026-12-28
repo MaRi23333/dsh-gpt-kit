@@ -8,6 +8,7 @@ const registrationIdPattern = /^[a-f0-9-]{36}$/i
 const json = (payload, status = 200) => Response.json(payload, { status, headers: { 'cache-control': 'no-store' } })
 const changed = () => new SiwcError('ACCOUNT_CHANGED', 'The ChatGPT connection changed. Select the intended account and try again.')
 const isRegistrationId = value => typeof value === 'string' && registrationIdPattern.test(value)
+const isNonOwnerPeer = peer => peer !== undefined && peer?.principal?.kind !== 'owner'
 
 function errorResponse(error) {
   const code = error instanceof SiwcError ? error.code : 'SETTINGS_UNAVAILABLE'
@@ -30,7 +31,8 @@ function authorizeUrl(value) {
 
 export function registerUnavailableSettings(ctx, error) {
   return ctx.connection.fetch.register({
-    path: root + '/status', methods: ['GET'], fetch: () => json({ error }, 503),
+    path: root + '/status', methods: ['GET'], requestBody: 'buffered',
+    fetch: (_request, peer) => isNonOwnerPeer(peer) ? json({ error: 'FORBIDDEN' }, 403) : json({ error }, 503),
   })
 }
 
@@ -201,7 +203,8 @@ export function registerSettingsApi(ctx, { accounts, local, readCatalog, announc
 
   const route = (path, method, handle) => ctx.connection.fetch.register({
     path: root + path, methods: [method], requestBody: 'buffered',
-    fetch: async request => {
+    fetch: async (request, peer) => {
+      if (isNonOwnerPeer(peer)) return json({ error: 'FORBIDDEN' }, 403)
       try { return await handle(request) } catch (error) { return errorResponse(error) }
     },
   })

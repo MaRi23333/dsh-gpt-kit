@@ -1,5 +1,12 @@
 # 更新日志
 
+## 0.1.4
+
+- 更新可选 `peerDependencies`：`@deepseek-ai/cordis` 为 `^4.1.0`，`@deepseek-ai/schemastery` 为 `^3.19.0`，覆盖 DSH `0.4.0-rc.1` 使用的 `cordis@4.3.0` / `schemastery@3.21.0` 并保持 DSH 0.2/0.3 兼容，不添加 `engines.dsh` 版本门禁。
+- `src/origin.js` 优先使用 DSH 0.4 规范的 `connection:authentication` 服务键，并保留 DSH 0.3 `connection.authentication` 与 DSH 0.2 统一 `connection` 服务的回退。
+- `registerUnavailableSettings` 补齐 DSH `0.4.0-rc.1` 所需的 `requestBody: 'buffered'`；设置 API 处理函数增加纵深 `owner` Peer 校验，对 `share-viewer` 等非 owner 主体返回 HTTP 403，同时保持 `peer === undefined` 兼容。
+- 扩展 `scripts/host-smoke.mjs` 在 DSH `0.4.0-rc.1` 上的离线宿主集成检查，除真实 `LocalAttachmentStore` 图片附件外，还验证持久化磁盘目录快照的冷启动离线恢复与 `share-viewer` 403 拒绝。
+
 ## 0.1.3
 
 - 图片附件投影同时提供 DSH `0.3.0-rc.4` 所需的 `maxImageBytes` / `imageTargetBytes` 与 DSH `0.2.2-rc.5` 使用的 `maxBytes`，保持 2048x2048、2 MiB 目标字节上限和现有请求预算不变，修复新版宿主 `readImageRequest` 以 `INVALID_ATTACHMENT_REF` 拒绝图片请求的问题。

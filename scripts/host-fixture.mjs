@@ -2,7 +2,7 @@
 import { randomUUID } from 'node:crypto'
 
 export const name = 'gpt-kit-fixture'
-export const inject = ['connection', 'llm', 'clientModules']
+export const inject = ['connection', 'llm', 'clientModules', 'credentials']
 
 export function apply(ctx) {
   const model = 'gpt-6.2-sol'
@@ -10,6 +10,7 @@ export function apply(ctx) {
   const attempts = []
   const first = new Map()
   let initialized = false
+  let viewerStatuses
   const account = { connectionId: randomUUID(), registrationId: randomUUID(), tokens: { access: 'synthetic' } }
   async function mock(url, options) {
     if (url === 'https://api.openai.com/v1/models') {
@@ -39,13 +40,52 @@ export function apply(ctx) {
     return new Response(events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
       { headers: { 'content-type': 'text/event-stream' } })
   }
+  async function checkViewer() {
+    if (typeof ctx.connection.createPeer !== 'function' ||
+        typeof ctx.connection.createSharedFetchHandler !== 'function') return undefined
+    const viewer = ctx.connection.createPeer({ principal: { kind: 'share-viewer' }, interactions: 'none' })
+    try {
+      const shared = ctx.connection.createSharedFetchHandler('/api')
+      const status = await shared.fetch(new Request('http://127.0.0.1/api/dsh-gpt-kit/status'), viewer)
+      const action = await shared.fetch(new Request('http://127.0.0.1/api/dsh-gpt-kit/action', {
+        method: 'POST', headers: { 'content-type': 'application/json', 'x-dsh-gpt-kit': 'settings' },
+        body: JSON.stringify({ action: 'cancel' }),
+      }), viewer)
+      return [status.status, action.status]
+    } finally {
+      await viewer.dispose?.()
+    }
+  }
+  async function verifyColdHydration(adapter) {
+    const record = await ctx.credentials.readRecord('dsh-gpt-kit/catalog')
+    const catalogs = record?.kind === 'grant' && record.payload?.version === 1 ? record.payload.catalogs : undefined
+    const entry = catalogs && typeof catalogs === 'object' && Object.hasOwn(catalogs, account.registrationId)
+      ? catalogs[account.registrationId] : undefined
+    const serialized = JSON.stringify(record ?? null)
+    const catalogSanitized = entry?.connectionId === account.connectionId &&
+      Array.isArray(entry.models) && entry.models.some(item => item.id === model) &&
+      !serialized.includes('synthetic') && !serialized.includes('tokens') && !serialized.includes('email')
+    adapter.catalog.saved = undefined
+    adapter.catalog.fetcher = async () => { throw new Error('offline catalog hydration attempted network access') }
+    let coldHydrated = false
+    try {
+      await adapter.hydrateCatalog(account)
+      const cached = adapter.catalog.cached(account.connectionId)
+      coldHydrated = cached?.models.has(model) === true && cached?.hydrated === true
+    } finally {
+      adapter.catalog.fetcher = mock
+    }
+    return { coldHydrated, catalogSanitized }
+  }
   ctx.connection.fetch.register({
     path: '/api/gpt-kit-fixture', methods: ['POST'], requestBody: 'buffered',
     async fetch(request) {
       const adapter = ctx.llm.registration(provider).adapter
+      const body = await request.json()
       if (!initialized) {
         initialized = true
         adapter.fetcher = adapter.catalog.fetcher = mock
+        adapter.catalog.store.canSave = async (id, connId) => id === account.registrationId && connId === account.connectionId
         adapter.accounts = {
           catalogAccount: async () => account, access: async () => account,
           requestSignal: async () => new AbortController().signal,
@@ -53,8 +93,13 @@ export function apply(ctx) {
         }
         await adapter.local.acknowledgeWelcome(true)
         await adapter.listModels()
+        await adapter.catalog.read(account, undefined, true)
+        viewerStatuses = await checkViewer()
       }
-      const { sessionId } = await request.json()
+      let coldHydrated
+      let catalogSanitized
+      if (body.verifyColdHydration) ({ coldHydrated, catalogSanitized } = await verifyColdHydration(adapter))
+      const { sessionId } = body
       const codes = []
       if (sessionId) {
         const options = { provider, model, sessionId, signal: request.signal, messages: [] }
@@ -65,7 +110,7 @@ export function apply(ctx) {
       const { entries } = ctx.clientModules.graph()
       const client = entries.find(row => row.id === 'dsh-gpt-kit')
       const ready = client?.inject?.every(id => entries.some(row => row.id === id))
-      return Response.json({ attempts, codes, ready })
+      return Response.json({ attempts, codes, ready, viewerStatuses, coldHydrated, catalogSanitized })
     },
   })
 }

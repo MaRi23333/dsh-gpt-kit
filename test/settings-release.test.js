@@ -4,7 +4,7 @@ import { Accounts } from '../src/accounts.js'
 import { issuer } from '../src/http.js'
 import { LocalSettings } from '../src/local-settings.js'
 import { planScope } from '../src/oauth.js'
-import { registerSettingsApi } from '../src/settings-api.js'
+import { registerSettingsApi, registerUnavailableSettings } from '../src/settings-api.js'
 
 const headers = { 'content-type': 'application/json', 'x-dsh-gpt-kit': 'settings' }
 const origin = 'http://localhost/api/dsh-gpt-kit/'
@@ -54,9 +54,9 @@ function fixture() {
         return new Map([['fixture', { id: 'fixture', name: 'Fixture' }]])
       },
     })
-    function call(path, options) {
+    function call(path, options, peer) {
       const url = new URL(path, origin)
-      return routes.get(url.pathname)(new Request(url, options))
+      return routes.get(url.pathname)(new Request(url, options), peer)
     }
     return { accounts, local, call, action: input => call('action', { method: 'POST', headers, body: JSON.stringify(input) }) }
   }
@@ -69,6 +69,47 @@ async function activeTarget(accounts) {
   const active = view.registrations.find(account => account.id === view.active)
   return { registrationId: active.id, connectionId: active.connectionId }
 }
+
+test('unavailable settings declare buffered bodies and reject non-owner peers', async () => {
+  let route
+  registerUnavailableSettings({ connection: { fetch: { register: value => { route = value } } } }, 'PROFILE_DISABLED')
+  assert.equal(route.path, '/api/dsh-gpt-kit/status')
+  assert.deepEqual(route.methods, ['GET'])
+  assert.equal(route.requestBody, 'buffered')
+  const request = new Request('http://localhost/api/dsh-gpt-kit/status')
+  for (const peer of [undefined, { principal: { kind: 'owner' } }]) {
+    const response = await route.fetch(request, peer)
+    assert.equal(response.status, 503)
+    assert.deepEqual(await response.json(), { error: 'PROFILE_DISABLED' })
+  }
+  for (const peer of [{ principal: { kind: 'share-viewer' } }, { principal: { kind: 'guest' } }, {}]) {
+    const response = await route.fetch(request, peer)
+    assert.equal(response.status, 403)
+    assert.deepEqual(await response.json(), { error: 'FORBIDDEN' })
+  }
+})
+
+test('settings routes reject non-owner peers while preserving owner and legacy access', async () => {
+  const state = fixture()
+  await state.accounts.signIn(session)
+  const calls = [
+    ['status', {}],
+    ['usage-limit', {}],
+    ['models', {}],
+    ['action', { method: 'POST', headers, body: JSON.stringify({ action: 'cancel' }) }],
+  ]
+  for (const [path, options] of calls) {
+    for (const peer of [undefined, { principal: { kind: 'owner' } }]) {
+      const response = await state.call(path, options, peer)
+      assert.equal(response.status, 200, path)
+    }
+    for (const peer of [{ principal: { kind: 'share-viewer' } }, { principal: { kind: 'guest' } }]) {
+      const response = await state.call(path, options, peer)
+      assert.equal(response.status, 403, path)
+      assert.deepEqual(await response.json(), { error: 'FORBIDDEN' })
+    }
+  }
+})
 
 test('stale model settings cannot refresh or mark the newly selected account expired', async () => {
   const state = fixture()

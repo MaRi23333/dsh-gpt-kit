@@ -79,8 +79,10 @@ export function registerRequestOrigin(ctx, rejected) {
     agent.inbox.splice('next-step', 0, 0, preceding)
   }
 
-  // Cordis 4.2 checks the authentication service accessed by admit() at
-  // the caller. Older Connection implementations own authentication directly.
+  // Cordis 4.2/4.3 check the authentication service accessed by admit() at
+  // the caller. DSH 0.4 uses 'connection:authentication'; DSH 0.3 used
+  // 'connection.authentication'. Older Connection implementations own
+  // authentication directly.
   function listenForOwner(scope) {
     scope.on('connection/request', async (request, _response, next) => {
       const path = request.url?.split('?')[0]
@@ -102,7 +104,9 @@ export function registerRequestOrigin(ctx, rejected) {
       }
     }, prepend)
   }
-  if (ctx.get('connection.authentication')) ctx.inject(['connection.authentication'], listenForOwner)
+  const authService = ctx.get('connection:authentication') ? 'connection:authentication'
+    : ctx.get('connection.authentication') ? 'connection.authentication' : undefined
+  if (authService) ctx.inject([authService], listenForOwner)
   else listenForOwner(ctx)
 
   ctx.on('agent/inbox/inserted', ({ agent, message }) => {

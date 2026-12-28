@@ -8,6 +8,13 @@ const locked = JSON.parse(await readFile(new URL('../package-lock.json', import.
 
 test('DSH host peers are optional and accept any host version', () => {
   assert.equal(manifest.engines.dsh, undefined)
+  assert.equal(manifest.peerDependencies['@deepseek-ai/cordis'], '^4.1.0')
+  assert.equal(manifest.peerDependencies['@deepseek-ai/schemastery'], '^3.19.0')
+  assert.equal(manifest.peerDependenciesMeta['@deepseek-ai/cordis'].optional, true)
+  assert.equal(manifest.peerDependenciesMeta['@deepseek-ai/schemastery'].optional, true)
+  assert.equal(locked.version, manifest.version)
+  assert.equal(locked.peerDependencies['@deepseek-ai/cordis'], '^4.1.0')
+  assert.equal(locked.peerDependencies['@deepseek-ai/schemastery'], '^3.19.0')
   assert.deepEqual(locked.peerDependencies, manifest.peerDependencies)
   assert.deepEqual(locked.peerDependenciesMeta, manifest.peerDependenciesMeta)
   const peers = Object.keys(manifest.peerDependencies).filter(name => name.startsWith('@deepseek-ai/dsh-'))
@@ -19,10 +26,18 @@ test('DSH host peers are optional and accept any host version', () => {
   assert.ok(!manifest.dsh.client.inject.includes('@deepseek-ai/dsh-client-runtime'))
 })
 
-for (const mode of ['legacy', 'split', 'missing authentication']) {
+for (const mode of ['split-colon', 'split-dot', 'legacy', 'missing authentication']) {
   test('owner receipts require local admission with ' + mode, async () => {
     const split = mode !== 'legacy'
     const missingAuthentication = mode === 'missing authentication'
+    const authKey = mode === 'split-colon' ? 'connection:authentication'
+      : mode === 'split-dot' ? 'connection.authentication' : undefined
+    const available = new Set()
+    if (mode === 'split-colon') {
+      available.add('connection:authentication')
+      available.add('connection.authentication')
+    }
+    if (mode === 'split-dot') available.add('connection.authentication')
     const writer = 'export function appendPluginRecord(session, type, data) { session.records.push({ type, data }) }'
     const modules = {
       cordis: 'export const symbols = { original: Symbol(), caller: Symbol() }',
@@ -58,12 +73,12 @@ for (const mode of ['legacy', 'split', 'missing authentication']) {
       const session = { records: [], snapshotEvents: () => [{ seq: 0, type: 'agent/inbox/spliced', data: { inserted: [message] } }] }
       const agent = { session, model: { current: () => undefined }, inbox: { nextTurn: [], nextStep: [] } }
       registerRequestOrigin({
-        on, connection: mode === 'split' ? undefined : connection,
+        on, connection: split ? undefined : connection,
         sessions: new Map([['session', session]]),
-        get: name => mode === 'split' && name === 'connection.authentication' ? {} : undefined,
+        get: name => available.has(name) ? {} : undefined,
         inject(names, callback) {
-          assert.equal(mode, 'split')
-          assert.deepEqual(names, ['connection.authentication'])
+          assert.ok(authKey, 'inject only when an authentication service exists')
+          assert.deepEqual(names, [authKey])
           callback({ on, connection })
         },
       }, unauthorizedSource)
@@ -74,23 +89,27 @@ for (const mode of ['legacy', 'split', 'missing authentication']) {
         handlers['agent/inbox/inserted']({ agent, message })
         return 'downstream'
       })
+      const ownerReceipts = () => session.records.filter(record => record.type === 'plugin:dsh-gpt-kit/owner-receipt')
       assert.equal(await submit('127.0.0.1'), 'downstream')
-      if (missingAuthentication) {
-        assert.deepEqual(session.records, [])
-        const signal = new AbortController().signal
-        handlers['agent/pre-step']({ agent, messages: [message], turn: 1, signal }, () => {})
-        const nativeProducer = { [symbols.caller]: { fiber: { runtime: { callback: AgentLoop } } } }
-        const stream = handlers['llm/stream'].call({ [symbols.original]: nativeProducer },
-          { provider: 'chatgpt-plan', sessionId: 'session', signal }, () => assert.fail('dispatched unauthorized request'))
-        const result = await stream.next()
-        assert.equal(result.value.code, 'REQUEST_SOURCE_NOT_AUTHORIZED')
-        return
-      }
-      kind = 'owner'
-      await submit('192.0.2.1')
       assert.deepEqual(session.records, [])
-      await submit('127.0.0.1')
-      assert.deepEqual(session.records, [{ type: 'plugin:dsh-gpt-kit/owner-receipt', data: { id: 'test', splice: 0 } }])
+      // Explicit share-viewer principal on loopback must never mint an owner receipt.
+      kind = 'share-viewer'
+      assert.equal(await submit('127.0.0.1'), 'downstream')
+      assert.deepEqual(session.records, [])
+      const deniedSignal = new AbortController().signal
+      handlers['agent/pre-step']({ agent, messages: [message], turn: 1, signal: deniedSignal }, () => {})
+      const nativeProducer = { [symbols.caller]: { fiber: { runtime: { callback: AgentLoop } } } }
+      const deniedStream = handlers['llm/stream'].call({ [symbols.original]: nativeProducer },
+        { provider: 'chatgpt-plan', sessionId: 'session', signal: deniedSignal }, () => assert.fail('dispatched unauthorized request'))
+      const denied = await deniedStream.next()
+      assert.equal(denied.value.code, 'REQUEST_SOURCE_NOT_AUTHORIZED')
+      assert.deepEqual(ownerReceipts(), [])
+      if (missingAuthentication) return
+      kind = 'owner'
+      assert.equal(await submit('192.0.2.1'), 'downstream')
+      assert.deepEqual(ownerReceipts(), [])
+      assert.equal(await submit('127.0.0.1'), 'downstream')
+      assert.deepEqual(ownerReceipts(), [{ type: 'plugin:dsh-gpt-kit/owner-receipt', data: { id: 'test', splice: 0 } }])
     } finally {
       hooks.deregister()
     }
